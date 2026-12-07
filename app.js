@@ -259,7 +259,7 @@ function allRecords() {
     const e = data[key];
     if (!e || !e.date || !e.person) return;
     const id = historyId(e.date, key);
-    if (!records[id]) records[id] = { key, date: e.date, person: e.person };
+    if (!records[id]) records[id] = { key, date: e.date, person: e.person, timestamp: e.timestamp };
   });
   return Object.values(records);
 }
@@ -323,6 +323,33 @@ function renderSummary() {
 
   const dayNames = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
 
+  // Tabela: kto, co i kiedy (najnowsze na górze)
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const sorted = records
+    .filter(r => r.person in totals)
+    .sort((a, b) => (b.timestamp || b.date).localeCompare(a.timestamp || a.date));
+  const rows = sorted.map(r => {
+    const [section, room, task] = r.key.split("::");
+    const d = new Date(r.date + "T00:00:00");
+    let when = `${dayNames[(d.getDay() + 6) % 7]} ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+    if (r.timestamp) {
+      when += ` <span class="log-time">${new Date(r.timestamp).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}</span>`;
+    }
+    const who = r.person === "ja" ? "Ty" : "Partnerka";
+    return `
+      <tr>
+        <td class="log-when">${when}</td>
+        <td><span class="log-who ${r.person}">${who}</span></td>
+        <td>${esc(task)}<div class="log-sub">${esc(room)} · ${SECTION_LABELS[section] || esc(section)}</div></td>
+      </tr>`;
+  }).join("");
+  const logTable = sorted.length
+    ? `<table class="log-table">
+         <thead><tr><th>Kiedy</th><th>Kto</th><th>Co</th></tr></thead>
+         <tbody>${rows}</tbody>
+       </table>`
+    : `<div class="log-empty">Brak wpisów</div>`;
+
   container.innerHTML = `
     <div class="score-card">
       ${verdict}
@@ -345,6 +372,11 @@ function renderSummary() {
     <div class="room">
       <div class="room-title">Dzień po dniu</div>
       ${days.map((d, i) => splitRow(`${dayNames[i]} ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}`, byDay[dayKeys[i]].ja, byDay[dayKeys[i]].partnerka)).join("")}
+    </div>
+
+    <div class="room">
+      <div class="room-title">Kto, co i kiedy (${sorted.length})</div>
+      ${logTable}
     </div>`;
 }
 
