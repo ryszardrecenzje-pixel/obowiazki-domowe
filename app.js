@@ -1,127 +1,100 @@
 // ===== DANE OBOWIĄZKÓW =====
 const DUTIES = {
   codzienne: [
-    {
-      room: "Przedpokój",
-      tasks: ["Odkurzanie"]
-    },
-    {
-      room: "Kuchnia",
-      tasks: ["Blaty", "Zmywarka", "Naczynia + zlew"]
-    },
-    {
-      room: "Salon",
-      tasks: ["Odkurzanie", "Czysty stół", "Poprawiony narożnik"]
-    },
-    {
-      room: "Biuro",
-      tasks: ["Odkurzanie", "Rzeczy na miejsce"]
-    },
-    {
-      room: "Sypialnia",
-      tasks: ["Odkurzanie"]
-    },
-    {
-      room: "Łazienka",
-      tasks: ["Odkurzanie"]
-    }
+    { room: "Przedpokój", tasks: ["Odkurzanie"] },
+    { room: "Kuchnia", tasks: ["Blaty", "Zmywarka", "Naczynia + zlew"] },
+    { room: "Salon", tasks: ["Odkurzanie", "Czysty stół", "Poprawiony narożnik"] },
+    { room: "Biuro", tasks: ["Odkurzanie", "Rzeczy na miejsce"] },
+    { room: "Sypialnia", tasks: ["Odkurzanie"] },
+    { room: "Łazienka", tasks: ["Odkurzanie"] }
   ],
   tygodnie: [
-    {
-      room: "Przedpokój",
-      tasks: ["Mycie podłogi"]
-    },
-    {
-      room: "Biuro",
-      tasks: ["Podłoga", "Parapet + kurz"]
-    },
-    {
-      room: "Łazienka",
-      tasks: ["Mycie kibla", "Mycie wanny", "Mycie podłogi", "Mycie kafli"]
-    },
-    {
-      room: "Kuchnia",
-      tasks: ["Mycie podłogi", "Mycie kuchenki", "Mycie zlewu", "Przegląd lodówki"]
-    },
-    {
-      room: "Salon",
-      tasks: ["Podłoga", "Stół + kurz"]
-    },
-    {
-      room: "Sypialnia",
-      tasks: ["Podłoga", "Szafka + kurz"]
-    }
+    { room: "Przedpokój", tasks: ["Mycie podłogi"] },
+    { room: "Biuro", tasks: ["Podłoga", "Parapet + kurz"] },
+    { room: "Łazienka", tasks: ["Mycie kibla", "Mycie wanny", "Mycie podłogi", "Mycie kafli"] },
+    { room: "Kuchnia", tasks: ["Mycie podłogi", "Mycie kuchenki", "Mycie zlewu", "Przegląd lodówki"] },
+    { room: "Salon", tasks: ["Podłoga", "Stół + kurz"] },
+    { room: "Sypialnia", tasks: ["Podłoga", "Szafka + kurz"] }
   ],
   "dwa-tygodnie": [
-    {
-      room: "Przedpokój",
-      tasks: ["Lustro", "Szafka + kurz"]
-    },
-    {
-      room: "Biuro",
-      tasks: ["Regał + kurz", "Półki + kurz"]
-    },
-    {
-      room: "Kuchnia",
-      tasks: ["Mycie frontów", "Sprawdzenie / mycie lodówki", "Mycie Air Fryer"]
-    },
-    {
-      room: "Salon",
-      tasks: ["Regały + kurz", "Parapet + kurz", "TV + kurz"]
-    },
-    {
-      room: "Sypialnia",
-      tasks: ["Parapet + kurz"]
-    },
-    {
-      room: "Ogólne",
-      tasks: ["Wymiana pościeli", "Wymiana ręczników"]
-    }
+    { room: "Przedpokój", tasks: ["Lustro", "Szafka + kurz"] },
+    { room: "Biuro", tasks: ["Regał + kurz", "Półki + kurz"] },
+    { room: "Kuchnia", tasks: ["Mycie frontów", "Sprawdzenie / mycie lodówki", "Mycie Air Fryer"] },
+    { room: "Salon", tasks: ["Regały + kurz", "Parapet + kurz", "TV + kurz"] },
+    { room: "Sypialnia", tasks: ["Parapet + kurz"] },
+    { room: "Ogólne", tasks: ["Wymiana pościeli", "Wymiana ręczników"] }
   ],
   zwierzeta: [
-    {
-      room: "Jedzenie rano",
-      tasks: ["Psy", "Koty"]
-    },
-    {
-      room: "Jedzenie południe",
-      tasks: ["Psy (14:00–16:00)", "Koty (12:00–16:00)"]
-    },
-    {
-      room: "Jedzenie wieczór",
-      tasks: ["Psy (21:00)", "Koty (23:00)"]
-    },
-    {
-      room: "Kuwety i woda",
-      tasks: ["Kuwety koty (wieczór)", "Miska 1 (woda)", "Miska 2 (woda)", "Miska 3 (woda)"]
-    }
+    { room: "Jedzenie rano", tasks: ["Psy", "Koty"] },
+    { room: "Jedzenie południe", tasks: ["Psy (14:00–16:00)", "Koty (12:00–16:00)"] },
+    { room: "Jedzenie wieczór", tasks: ["Psy (21:00)", "Koty (23:00)"] },
+    { room: "Kuwety i woda", tasks: ["Kuwety koty (wieczór)", "Miska 1 (woda)", "Miska 2 (woda)", "Miska 3 (woda)"] }
   ]
 };
 
 // ===== STAN =====
 let currentPerson = "ja";
-let data = loadData();
-
-function loadData() {
-  try {
-    const raw = localStorage.getItem("obowiazki-domowe");
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveData() {
-  localStorage.setItem("obowiazki-domowe", JSON.stringify(data));
-}
+let data = {};
+let db = null;
+let isOnline = false;
 
 function todayKey() {
-  const d = new Date();
-  return d.toISOString().slice(0, 10); // YYYY-MM-DD
+  return new Date().toISOString().slice(0, 10);
 }
 
 function getTaskKey(section, room, task) {
   return `${section}::${room}::${task}`;
+}
+
+// ===== FIREBASE =====
+function initFirebase() {
+  const statusEl = document.getElementById("syncStatus");
+
+  if (!window.FIREBASE_CONFIGURED) {
+    statusEl.textContent = "⚠️ Brak konfiguracji Firebase – zobacz config.js";
+    statusEl.className = "sync-status offline";
+    // Fallback do localStorage
+    try {
+      const raw = localStorage.getItem("obowiazki-domowe");
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      data = {};
+    }
+    renderAll();
+    return;
+  }
+
+  try {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+
+    // Nasłuchuj zmian w czasie rzeczywistym
+    db.ref("obowiazki").on("value", (snapshot) => {
+      data = snapshot.val() || {};
+      isOnline = true;
+      statusEl.textContent = "✅ Połączono – synchronizacja działa";
+      statusEl.className = "sync-status online";
+      renderAll();
+    }, (error) => {
+      console.error(error);
+      statusEl.textContent = "❌ Błąd połączenia z bazą";
+      statusEl.className = "sync-status offline";
+    });
+
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "❌ Błędna konfiguracja Firebase";
+    statusEl.className = "sync-status offline";
+  }
+}
+
+function saveToCloud() {
+  if (db && isOnline) {
+    db.ref("obowiazki").set(data);
+  } else {
+    // Fallback localStorage
+    localStorage.setItem("obowiazki-domowe", JSON.stringify(data));
+  }
 }
 
 // ===== RENDEROWANIE =====
@@ -168,8 +141,7 @@ function renderSection(sectionId) {
       const meta = document.createElement("div");
       meta.className = "task-meta";
       if (isDoneToday) {
-        const who = entry.person === "ja" ? "Ty" : "Partnerka";
-        meta.textContent = who;
+        meta.textContent = entry.person === "ja" ? "Ty" : "Partnerka";
       }
 
       taskEl.appendChild(checkbox);
@@ -185,15 +157,17 @@ function renderSection(sectionId) {
   });
 }
 
+function renderAll() {
+  ["codzienne", "tygodnie", "dwa-tygodnie", "zwierzeta"].forEach(renderSection);
+}
+
 function toggleTask(key, sectionId) {
   const today = todayKey();
   const entry = data[key];
 
   if (entry && entry.date === today) {
-    // Odznacz
     delete data[key];
   } else {
-    // Zaznacz jako wykonane przez aktualną osobę
     data[key] = {
       date: today,
       person: currentPerson,
@@ -201,8 +175,10 @@ function toggleTask(key, sectionId) {
     };
   }
 
-  saveData();
-  renderSection(sectionId);
+  saveToCloud();
+  // renderAll() zostanie wywołane automatycznie przez listener Firebase
+  // ale dla trybu offline robimy to ręcznie:
+  if (!isOnline) renderSection(sectionId);
 }
 
 function resetSection(sectionId) {
@@ -210,21 +186,20 @@ function resetSection(sectionId) {
 
   const today = todayKey();
   Object.keys(data).forEach(key => {
-    if (key.startsWith(sectionId + "::") && data[key].date === today) {
+    if (key.startsWith(sectionId + "::") && data[key] && data[key].date === today) {
       delete data[key];
     }
   });
 
-  saveData();
-  renderSection(sectionId);
+  saveToCloud();
+  if (!isOnline) renderSection(sectionId);
 }
 
 // ===== INICJALIZACJA =====
 function init() {
   // Data
   const dateEl = document.getElementById("currentDate");
-  const now = new Date();
-  dateEl.textContent = now.toLocaleDateString("pl-PL", {
+  dateEl.textContent = new Date().toLocaleDateString("pl-PL", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -255,40 +230,8 @@ function init() {
     btn.addEventListener("click", () => resetSection(btn.dataset.reset));
   });
 
-  // Eksport / Import
-  document.getElementById("exportBtn").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `obowiazki-${todayKey()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  document.getElementById("importBtn").addEventListener("click", () => {
-    document.getElementById("importFile").click();
-  });
-
-  document.getElementById("importFile").addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        data = JSON.parse(ev.target.result);
-        saveData();
-        ["codzienne", "tygodnie", "dwa-tygodnie", "zwierzeta"].forEach(renderSection);
-        alert("Dane zaimportowane!");
-      } catch {
-        alert("Błąd podczas importu pliku.");
-      }
-    };
-    reader.readAsText(file);
-  });
-
-  // Render wszystkich sekcji
-  ["codzienne", "tygodnie", "dwa-tygodnie", "zwierzeta"].forEach(renderSection);
+  // Start Firebase
+  initFirebase();
 }
 
 init();

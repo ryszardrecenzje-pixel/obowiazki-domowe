@@ -18,6 +18,7 @@
         <button class="person-btn" data-person="partnerka">Partnerka</button>
       </div>
       <div class="date-display" id="currentDate"></div>
+      <div class="sync-status" id="syncStatus">⚠️ Brak konfiguracji Firebase</div>
     </header>
 
     <nav class="tabs">
@@ -28,7 +29,6 @@
     </nav>
 
     <main>
-      <!-- CODziennie -->
       <section id="codzienne" class="tab-content active">
         <div class="section-header">
           <h2>Codzienne obowiązki</h2>
@@ -37,7 +37,6 @@
         <div class="rooms" id="codzienne-list"></div>
       </section>
 
-      <!-- RAZ W TYGODNIU -->
       <section id="tygodnie" class="tab-content">
         <div class="section-header">
           <h2>Raz w tygodniu</h2>
@@ -46,7 +45,6 @@
         <div class="rooms" id="tygodnie-list"></div>
       </section>
 
-      <!-- CO DWA TYGODNIE -->
       <section id="dwa-tygodnie" class="tab-content">
         <div class="section-header">
           <h2>Co dwa tygodnie</h2>
@@ -55,7 +53,6 @@
         <div class="rooms" id="dwa-tygodnie-list"></div>
       </section>
 
-      <!-- ZWIERZĘTA -->
       <section id="zwierzeta" class="tab-content">
         <div class="section-header">
           <h2>Zwierzęta</h2>
@@ -66,13 +63,14 @@
     </main>
 
     <footer>
-      <p>Dane zapisują się automatycznie w tej przeglądarce</p>
-      <button id="exportBtn" class="secondary-btn">Eksportuj dane</button>
-      <button id="importBtn" class="secondary-btn">Importuj dane</button>
-      <input type="file" id="importFile" accept=".json" hidden />
+      <p>Dane synchronizują się automatycznie między urządzeniami</p>
     </footer>
   </div>
 
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
