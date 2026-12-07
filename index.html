@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Obowiązki Domowe</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🧹 Obowiązki Domowe</h1>
+      <div class="person-selector">
+        <button class="person-btn active" data-person="ja">Ty</button>
+        <button class="person-btn" data-person="partnerka">Partnerka</button>
+      </div>
+      <div class="date-display" id="currentDate"></div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="codzienne">Codzienne</button>
+      <button class="tab" data-tab="tygodnie">Raz w tygodniu</button>
+      <button class="tab" data-tab="dwa-tygodnie">Co dwa tygodnie</button>
+      <button class="tab" data-tab="zwierzeta">Zwierzęta</button>
+    </nav>
+
+    <main>
+      <!-- CODziennie -->
+      <section id="codzienne" class="tab-content active">
+        <div class="section-header">
+          <h2>Codzienne obowiązki</h2>
+          <button class="reset-btn" data-reset="codzienne">Wyczyść dziś</button>
+        </div>
+        <div class="rooms" id="codzienne-list"></div>
+      </section>
+
+      <!-- RAZ W TYGODNIU -->
+      <section id="tygodnie" class="tab-content">
+        <div class="section-header">
+          <h2>Raz w tygodniu</h2>
+          <button class="reset-btn" data-reset="tygodnie">Wyczyść tydzień</button>
+        </div>
+        <div class="rooms" id="tygodnie-list"></div>
+      </section>
+
+      <!-- CO DWA TYGODNIE -->
+      <section id="dwa-tygodnie" class="tab-content">
+        <div class="section-header">
+          <h2>Co dwa tygodnie</h2>
+          <button class="reset-btn" data-reset="dwa-tygodnie">Wyczyść</button>
+        </div>
+        <div class="rooms" id="dwa-tygodnie-list"></div>
+      </section>
+
+      <!-- ZWIERZĘTA -->
+      <section id="zwierzeta" class="tab-content">
+        <div class="section-header">
+          <h2>Zwierzęta</h2>
+          <button class="reset-btn" data-reset="zwierzeta">Wyczyść dziś</button>
+        </div>
+        <div class="rooms" id="zwierzeta-list"></div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Dane zapisują się automatycznie w tej przeglądarce</p>
+      <button id="exportBtn" class="secondary-btn">Eksportuj dane</button>
+      <button id="importBtn" class="secondary-btn">Importuj dane</button>
+      <input type="file" id="importFile" accept=".json" hidden />
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
