@@ -84,4 +84,4 @@ Teraz Ty i partnerka widzicie na żywo co drugi zaznaczy.
 - Wybór osoby (Ty / Partnerka)
 - Synchronizacja w czasie rzeczywistym
 - Działa też offline (zapis lokalny)
-- Boczne menu (sidebar) z zakładką **Podsumowanie tygodnia** – kto zrobił więcej obowiązków, podział na kategorie i dni, przeglądanie poprzednich tygodni (historia zapisuje się w Firebase w `historia`)
+- Zakładka **Podsumowanie tygodnia** (przełącznik nad czasookresami) – kto zrobił więcej obowiązków, podział na kategorie i dni, przeglądanie poprzednich tygodni (historia zapisuje się w Firebase w `historia`)

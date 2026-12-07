@@ -380,17 +380,11 @@ function renderSummary() {
     </div>`;
 }
 
-// ===== SIDEBAR / WIDOKI =====
+// ===== WIDOKI =====
 function showView(viewId) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === viewId));
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === viewId));
   if (viewId === "view-podsumowanie") renderSummary();
-  closeSidebar();
-}
-
-function closeSidebar() {
-  document.getElementById("sidebar").classList.remove("open");
-  document.getElementById("overlay").classList.remove("open");
 }
 
 function resetSection(sectionId) {
@@ -446,12 +440,7 @@ function init() {
     btn.addEventListener("click", () => resetSection(btn.dataset.reset));
   });
 
-  // Sidebar
-  document.getElementById("menuBtn").addEventListener("click", () => {
-    document.getElementById("sidebar").classList.add("open");
-    document.getElementById("overlay").classList.add("open");
-  });
-  document.getElementById("overlay").addEventListener("click", closeSidebar);
+  // Przełącznik Obowiązki / Podsumowanie
   document.querySelectorAll(".nav-item").forEach(btn => {
     btn.addEventListener("click", () => showView(btn.dataset.view));
   });

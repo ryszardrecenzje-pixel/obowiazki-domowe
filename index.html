@@ -4,21 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Obowiązki Domowe</title>
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-  <!-- Boczny sidebar -->
-  <button class="menu-btn" id="menuBtn" aria-label="Otwórz menu">☰</button>
-  <div class="overlay" id="overlay"></div>
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar-title">🧹 Menu</div>
-    <button class="nav-item active" data-view="view-obowiazki">✅ Obowiązki</button>
-    <button class="nav-item" data-view="view-podsumowanie">📊 Podsumowanie tygodnia</button>
-  </aside>
-
   <div class="app">
     <header>
       <h1>🧹 Obowiązki Domowe</h1>
@@ -29,6 +20,11 @@
       <div class="date-display" id="currentDate"></div>
       <div class="sync-status" id="syncStatus">⚠️ Brak konfiguracji Firebase</div>
     </header>
+
+    <nav class="views-nav">
+      <button class="nav-item active" data-view="view-obowiazki">✅ Obowiązki</button>
+      <button class="nav-item" data-view="view-podsumowanie">📊 Podsumowanie tygodnia</button>
+    </nav>
 
     <div class="view active" id="view-obowiazki">
     <nav class="tabs">
@@ -90,7 +86,7 @@
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="config.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="config.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
