@@ -10,6 +10,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+  <!-- Boczny sidebar -->
+  <button class="menu-btn" id="menuBtn" aria-label="Otwórz menu">☰</button>
+  <div class="overlay" id="overlay"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-title">🧹 Menu</div>
+    <button class="nav-item active" data-view="view-obowiazki">✅ Obowiązki</button>
+    <button class="nav-item" data-view="view-podsumowanie">📊 Podsumowanie tygodnia</button>
+  </aside>
+
   <div class="app">
     <header>
       <h1>🧹 Obowiązki Domowe</h1>
@@ -21,6 +30,7 @@
       <div class="sync-status" id="syncStatus">⚠️ Brak konfiguracji Firebase</div>
     </header>
 
+    <div class="view active" id="view-obowiazki">
     <nav class="tabs">
       <button class="tab active" data-tab="codzienne">Codzienne</button>
       <button class="tab" data-tab="tygodnie">Raz w tygodniu</button>
@@ -61,6 +71,16 @@
         <div class="rooms" id="zwierzeta-list"></div>
       </section>
     </main>
+    </div>
+
+    <div class="view" id="view-podsumowanie">
+      <div class="week-nav">
+        <button class="week-btn" id="prevWeek" aria-label="Poprzedni tydzień">‹</button>
+        <div class="week-label" id="weekLabel"></div>
+        <button class="week-btn" id="nextWeek" aria-label="Następny tydzień">›</button>
+      </div>
+      <div id="summary"></div>
+    </div>
 
     <footer>
       <p>Dane synchronizują się automatycznie między urządzeniami</p>

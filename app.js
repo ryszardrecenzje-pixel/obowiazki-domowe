@@ -37,9 +37,30 @@ let currentPerson = "ja";
 let data = {};
 let db = null;
 let isOnline = false;
+let history = {};      // historia wszystkich wykonań: { id: { key, date, person } }
+let weekOffset = 0;    // 0 = bieżący tydzień, -1 = poprzedni itd.
+
+const SECTION_LABELS = {
+  codzienne: "Codzienne",
+  tygodnie: "Raz w tygodniu",
+  "dwa-tygodnie": "Co dwa tygodnie",
+  zwierzeta: "Zwierzęta"
+};
+
+// Data w lokalnej strefie czasowej (RRRR-MM-DD)
+function dateKey(d) {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
 
 function todayKey() {
-  return new Date().toISOString().slice(0, 10);
+  return dateKey(new Date());
+}
+
+// Firebase nie pozwala na znaki . # $ [ ] / w kluczach
+function historyId(date, key) {
+  return (date + "__" + key).replace(/[.#$\[\]\/%]/g, c => "%" + c.charCodeAt(0).toString(16));
 }
 
 function getTaskKey(section, room, task) {
@@ -59,6 +80,12 @@ function initFirebase() {
       data = raw ? JSON.parse(raw) : {};
     } catch {
       data = {};
+    }
+    try {
+      const rawH = localStorage.getItem("obowiazki-historia");
+      history = rawH ? JSON.parse(rawH) : {};
+    } catch {
+      history = {};
     }
     renderAll();
     return;
@@ -81,6 +108,12 @@ function initFirebase() {
       statusEl.className = "sync-status offline";
     });
 
+    // Historia wykonań (do podsumowania tygodnia)
+    db.ref("historia").on("value", (snapshot) => {
+      history = snapshot.val() || {};
+      renderSummary();
+    }, (error) => console.error(error));
+
   } catch (err) {
     console.error(err);
     statusEl.textContent = "❌ Błędna konfiguracja Firebase";
@@ -94,6 +127,27 @@ function saveToCloud() {
   } else {
     // Fallback localStorage
     localStorage.setItem("obowiazki-domowe", JSON.stringify(data));
+  }
+}
+
+function addHistory(key, entry) {
+  const id = historyId(entry.date, key);
+  const record = { key, date: entry.date, person: entry.person, timestamp: entry.timestamp };
+  history[id] = record;
+  if (db && isOnline) {
+    db.ref("historia/" + id).set(record);
+  } else {
+    localStorage.setItem("obowiazki-historia", JSON.stringify(history));
+  }
+}
+
+function removeHistory(key, date) {
+  const id = historyId(date, key);
+  delete history[id];
+  if (db && isOnline) {
+    db.ref("historia/" + id).remove();
+  } else {
+    localStorage.setItem("obowiazki-historia", JSON.stringify(history));
   }
 }
 
@@ -159,6 +213,7 @@ function renderSection(sectionId) {
 
 function renderAll() {
   ["codzienne", "tygodnie", "dwa-tygodnie", "zwierzeta"].forEach(renderSection);
+  renderSummary();
 }
 
 function toggleTask(key, sectionId) {
@@ -167,18 +222,143 @@ function toggleTask(key, sectionId) {
 
   if (entry && entry.date === today) {
     delete data[key];
+    removeHistory(key, today);
   } else {
     data[key] = {
       date: today,
       person: currentPerson,
       timestamp: new Date().toISOString()
     };
+    addHistory(key, data[key]);
   }
 
   saveToCloud();
   // renderAll() zostanie wywołane automatycznie przez listener Firebase
   // ale dla trybu offline robimy to ręcznie:
-  if (!isOnline) renderSection(sectionId);
+  if (!isOnline) {
+    renderSection(sectionId);
+    renderSummary();
+  }
+}
+
+// ===== PODSUMOWANIE TYGODNIA =====
+function weekDays(offset) {
+  const now = new Date();
+  const dayIndex = (now.getDay() + 6) % 7; // poniedziałek = 0
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    days.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayIndex + offset * 7 + i));
+  }
+  return days;
+}
+
+// Wszystkie wykonania: historia + wpisy sprzed dodania historii
+function allRecords() {
+  const records = { ...history };
+  Object.keys(data).forEach(key => {
+    const e = data[key];
+    if (!e || !e.date || !e.person) return;
+    const id = historyId(e.date, key);
+    if (!records[id]) records[id] = { key, date: e.date, person: e.person };
+  });
+  return Object.values(records);
+}
+
+function splitRow(label, ja, partnerka) {
+  const total = ja + partnerka;
+  const jaPct = total ? (ja / total) * 100 : 0;
+  const pPct = total ? 100 - jaPct : 0;
+  return `
+    <div class="split-row">
+      <div class="split-label">${label}</div>
+      <div class="split-count ja">${ja}</div>
+      <div class="split-bar${total ? "" : " empty"}">
+        <div class="split-ja" style="width:${jaPct}%"></div>
+        <div class="split-partnerka" style="width:${pPct}%"></div>
+      </div>
+      <div class="split-count partnerka">${partnerka}</div>
+    </div>`;
+}
+
+function renderSummary() {
+  const container = document.getElementById("summary");
+  const labelEl = document.getElementById("weekLabel");
+  if (!container) return;
+
+  const days = weekDays(weekOffset);
+  const dayKeys = days.map(dateKey);
+  const fmt = d => d.toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
+  const prefix = weekOffset === 0 ? "Ten tydzień" : weekOffset === -1 ? "Poprzedni tydzień" : "Tydzień";
+  labelEl.innerHTML = `<strong>${prefix}</strong><span>${fmt(days[0])} – ${fmt(days[6])}</span>`;
+  document.getElementById("nextWeek").disabled = weekOffset >= 0;
+
+  const records = allRecords().filter(r => dayKeys.includes(r.date));
+
+  const totals = { ja: 0, partnerka: 0 };
+  const bySection = {};
+  const byDay = {};
+  Object.keys(SECTION_LABELS).forEach(s => bySection[s] = { ja: 0, partnerka: 0 });
+  dayKeys.forEach(d => byDay[d] = { ja: 0, partnerka: 0 });
+
+  records.forEach(r => {
+    if (!(r.person in totals)) return;
+    totals[r.person]++;
+    const section = r.key.split("::")[0];
+    if (bySection[section]) bySection[section][r.person]++;
+    byDay[r.date][r.person]++;
+  });
+
+  let verdict;
+  if (totals.ja + totals.partnerka === 0) {
+    verdict = `<div class="verdict">Brak zaznaczonych obowiązków w tym tygodniu</div>`;
+  } else if (totals.ja === totals.partnerka) {
+    verdict = `<div class="verdict">🤝 Remis!</div>`;
+  } else {
+    const winner = totals.ja > totals.partnerka ? "ja" : "partnerka";
+    const name = winner === "ja" ? "Ty" : "Partnerka";
+    const diff = Math.abs(totals.ja - totals.partnerka);
+    const verb = weekOffset === 0 ? "prowadzi" : "wygrywa";
+    verdict = `<div class="verdict ${winner}">🏆 ${name} ${verb} o ${diff}</div>`;
+  }
+
+  const dayNames = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
+
+  container.innerHTML = `
+    <div class="score-card">
+      ${verdict}
+      <div class="score">
+        <div class="score-person ja"><span class="score-num">${totals.ja}</span>Ty</div>
+        <div class="score-sep">:</div>
+        <div class="score-person partnerka"><span class="score-num">${totals.partnerka}</span>Partnerka</div>
+      </div>
+      <div class="split-bar big${totals.ja + totals.partnerka ? "" : " empty"}">
+        <div class="split-ja" style="width:${totals.ja + totals.partnerka ? totals.ja / (totals.ja + totals.partnerka) * 100 : 0}%"></div>
+        <div class="split-partnerka" style="width:${totals.ja + totals.partnerka ? totals.partnerka / (totals.ja + totals.partnerka) * 100 : 0}%"></div>
+      </div>
+    </div>
+
+    <div class="room">
+      <div class="room-title">Według kategorii</div>
+      ${Object.keys(SECTION_LABELS).map(s => splitRow(SECTION_LABELS[s], bySection[s].ja, bySection[s].partnerka)).join("")}
+    </div>
+
+    <div class="room">
+      <div class="room-title">Dzień po dniu</div>
+      ${days.map((d, i) => splitRow(`${dayNames[i]} ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}`, byDay[dayKeys[i]].ja, byDay[dayKeys[i]].partnerka)).join("")}
+    </div>`;
+}
+
+// ===== SIDEBAR / WIDOKI =====
+function showView(viewId) {
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === viewId));
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === viewId));
+  if (viewId === "view-podsumowanie") renderSummary();
+  closeSidebar();
+}
+
+function closeSidebar() {
+  document.getElementById("sidebar").classList.remove("open");
+  document.getElementById("overlay").classList.remove("open");
 }
 
 function resetSection(sectionId) {
@@ -188,11 +368,15 @@ function resetSection(sectionId) {
   Object.keys(data).forEach(key => {
     if (key.startsWith(sectionId + "::") && data[key] && data[key].date === today) {
       delete data[key];
+      removeHistory(key, today);
     }
   });
 
   saveToCloud();
-  if (!isOnline) renderSection(sectionId);
+  if (!isOnline) {
+    renderSection(sectionId);
+    renderSummary();
+  }
 }
 
 // ===== INICJALIZACJA =====
@@ -228,6 +412,22 @@ function init() {
   // Reset
   document.querySelectorAll(".reset-btn").forEach(btn => {
     btn.addEventListener("click", () => resetSection(btn.dataset.reset));
+  });
+
+  // Sidebar
+  document.getElementById("menuBtn").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.add("open");
+    document.getElementById("overlay").classList.add("open");
+  });
+  document.getElementById("overlay").addEventListener("click", closeSidebar);
+  document.querySelectorAll(".nav-item").forEach(btn => {
+    btn.addEventListener("click", () => showView(btn.dataset.view));
+  });
+
+  // Nawigacja tygodni
+  document.getElementById("prevWeek").addEventListener("click", () => { weekOffset--; renderSummary(); });
+  document.getElementById("nextWeek").addEventListener("click", () => {
+    if (weekOffset < 0) { weekOffset++; renderSummary(); }
   });
 
   // Start Firebase
