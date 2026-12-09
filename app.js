@@ -14,7 +14,8 @@ const DUTIES = {
     { room: "Łazienka", tasks: ["Mycie kibla", "Mycie wanny", "Mycie podłogi", "Mycie kafli"] },
     { room: "Kuchnia", tasks: ["Mycie podłogi", "Mycie kuchenki", "Mycie zlewu", "Przegląd lodówki"] },
     { room: "Salon", tasks: ["Podłoga", "Stół + kurz"] },
-    { room: "Sypialnia", tasks: ["Podłoga", "Szafka + kurz"] }
+    { room: "Sypialnia", tasks: ["Podłoga", "Szafka + kurz"] },
+    { room: "Pranie", tasks: ["Pranie jasne", "Pranie ciemne"] }
   ],
   "dwa-tygodnie": [
     { room: "Przedpokój", tasks: ["Lustro", "Szafka + kurz"] },
@@ -49,7 +50,6 @@ const SECTION_LABELS = {
 
 // ===== DATY I OKRESY =====
 
-// Data w lokalnej strefie (RRRR-MM-DD)
 function dateKey(d) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -60,10 +60,8 @@ function todayKey() {
   return dateKey(new Date());
 }
 
-/** Numer tygodnia ISO (1–53) + rok ISO */
 function getISOWeek(d) {
   const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  // Czwartek decyduje o numerze tygodnia ISO
   const dayNum = date.getUTCDay() || 7;
   date.setUTCDate(date.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
@@ -76,12 +74,6 @@ function getISOWeekKey(d) {
   return `${year}-W${String(week).padStart(2, "0")}`;
 }
 
-/**
- * Klucz okresu dla danej sekcji:
- * - codzienne / zwierzeta  → dzień (zeruje o północy)
- * - tygodnie               → tydzień ISO (zeruje w niedzielę 23:59 / poniedziałek 00:00)
- * - dwa-tygodnie           → pary tygodni ISO (zeruje co drugą niedzielę)
- */
 function getPeriodKey(section, d = new Date()) {
   if (section === "codzienne" || section === "zwierzeta") {
     return dateKey(d);
@@ -91,7 +83,6 @@ function getPeriodKey(section, d = new Date()) {
   }
   if (section === "dwa-tygodnie") {
     const { year, week } = getISOWeek(d);
-    // Łączymy tygodnie 1-2, 3-4, 5-6... (bi-week numerowany od 0)
     const bi = Math.floor((week - 1) / 2);
     return `${year}-BW${String(bi).padStart(2, "0")}`;
   }
@@ -105,17 +96,13 @@ function sectionFromKey(key) {
 function isDoneInCurrentPeriod(entry, section) {
   if (!entry) return false;
   const current = getPeriodKey(section);
-  // Nowe wpisy mają pole period; stare mają tylko date – traktujemy je jako okres dzienny
   if (entry.period) return entry.period === current;
-  // Kompatybilność wsteczna: jeśli to sekcja dzienna i data = dziś
   if (section === "codzienne" || section === "zwierzeta") {
     return entry.date === todayKey();
   }
-  // Stare wpisy tygodniowe/dwutygodniowe uznajemy za nieważne (już minęły)
   return false;
 }
 
-// Firebase nie pozwala na znaki . # $ [ ] / w kluczach
 function historyId(date, key) {
   return (date + "__" + key).replace(/[.#$\[\]\/%]/g, c => "%" + c.charCodeAt(0).toString(16));
 }
@@ -202,7 +189,6 @@ function removeHistory(key, date) {
   }
 }
 
-/** Usuwa z aktywnych zaznaczeń wpisy z poprzednich okresów */
 function cleanupExpired() {
   let changed = false;
   Object.keys(data).forEach(key => {
@@ -210,7 +196,6 @@ function cleanupExpired() {
     const entry = data[key];
     if (!entry) return;
     if (!isDoneInCurrentPeriod(entry, section)) {
-      // Nie usuwamy historii – tylko aktywne zaznaczenie
       delete data[key];
       changed = true;
     }
@@ -287,11 +272,9 @@ function toggleTask(key, sectionId) {
   const today = todayKey();
 
   if (isDoneInCurrentPeriod(entry, sectionId)) {
-    // Odznacz
     if (entry && entry.date) removeHistory(key, entry.date);
     delete data[key];
   } else {
-    // Zaznacz
     data[key] = {
       date: today,
       period: period,
@@ -328,7 +311,7 @@ function resetSection(sectionId) {
 // ===== PODSUMOWANIE TYGODNIA =====
 function weekDays(offset) {
   const now = new Date();
-  const dayIndex = (now.getDay() + 6) % 7; // poniedziałek = 0
+  const dayIndex = (now.getDay() + 6) % 7;
   const days = [];
   for (let i = 0; i < 7; i++) {
     days.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayIndex + offset * 7 + i));
@@ -462,14 +445,12 @@ function renderSummary() {
     </div>`;
 }
 
-// ===== WIDOKI =====
 function showView(viewId) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === viewId));
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === viewId));
   if (viewId === "view-podsumowanie") renderSummary();
 }
 
-// ===== INICJALIZACJA =====
 function init() {
   const dateEl = document.getElementById("currentDate");
   dateEl.textContent = new Date().toLocaleDateString("pl-PL", {
