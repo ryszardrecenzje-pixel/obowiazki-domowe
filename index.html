@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Obowiązki Domowe</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -48,6 +48,7 @@
           <h2>Raz w tygodniu</h2>
           <button class="reset-btn" data-reset="tygodnie">Wyczyść tydzień</button>
         </div>
+        <p class="period-hint">Zeruje się automatycznie w niedzielę o 23:59</p>
         <div class="rooms" id="tygodnie-list"></div>
       </section>
 
@@ -56,6 +57,7 @@
           <h2>Co dwa tygodnie</h2>
           <button class="reset-btn" data-reset="dwa-tygodnie">Wyczyść</button>
         </div>
+        <p class="period-hint">Zeruje się automatycznie co drugą niedzielę o 23:59</p>
         <div class="rooms" id="dwa-tygodnie-list"></div>
       </section>
 
@@ -86,7 +88,7 @@
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="config.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

@@ -37,8 +37,8 @@ let currentPerson = "ja";
 let data = {};
 let db = null;
 let isOnline = false;
-let history = {};      // historia wszystkich wykonań: { id: { key, date, person } }
-let weekOffset = 0;    // 0 = bieżący tydzień, -1 = poprzedni itd.
+let history = {};
+let weekOffset = 0;
 
 const SECTION_LABELS = {
   codzienne: "Codzienne",
@@ -47,7 +47,9 @@ const SECTION_LABELS = {
   zwierzeta: "Zwierzęta"
 };
 
-// Data w lokalnej strefie czasowej (RRRR-MM-DD)
+// ===== DATY I OKRESY =====
+
+// Data w lokalnej strefie (RRRR-MM-DD)
 function dateKey(d) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -56,6 +58,61 @@ function dateKey(d) {
 
 function todayKey() {
   return dateKey(new Date());
+}
+
+/** Numer tygodnia ISO (1–53) + rok ISO */
+function getISOWeek(d) {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  // Czwartek decyduje o numerze tygodnia ISO
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+  return { year: date.getUTCFullYear(), week };
+}
+
+function getISOWeekKey(d) {
+  const { year, week } = getISOWeek(d);
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/**
+ * Klucz okresu dla danej sekcji:
+ * - codzienne / zwierzeta  → dzień (zeruje o północy)
+ * - tygodnie               → tydzień ISO (zeruje w niedzielę 23:59 / poniedziałek 00:00)
+ * - dwa-tygodnie           → pary tygodni ISO (zeruje co drugą niedzielę)
+ */
+function getPeriodKey(section, d = new Date()) {
+  if (section === "codzienne" || section === "zwierzeta") {
+    return dateKey(d);
+  }
+  if (section === "tygodnie") {
+    return getISOWeekKey(d);
+  }
+  if (section === "dwa-tygodnie") {
+    const { year, week } = getISOWeek(d);
+    // Łączymy tygodnie 1-2, 3-4, 5-6... (bi-week numerowany od 0)
+    const bi = Math.floor((week - 1) / 2);
+    return `${year}-BW${String(bi).padStart(2, "0")}`;
+  }
+  return dateKey(d);
+}
+
+function sectionFromKey(key) {
+  return key.split("::")[0];
+}
+
+function isDoneInCurrentPeriod(entry, section) {
+  if (!entry) return false;
+  const current = getPeriodKey(section);
+  // Nowe wpisy mają pole period; stare mają tylko date – traktujemy je jako okres dzienny
+  if (entry.period) return entry.period === current;
+  // Kompatybilność wsteczna: jeśli to sekcja dzienna i data = dziś
+  if (section === "codzienne" || section === "zwierzeta") {
+    return entry.date === todayKey();
+  }
+  // Stare wpisy tygodniowe/dwutygodniowe uznajemy za nieważne (już minęły)
+  return false;
 }
 
 // Firebase nie pozwala na znaki . # $ [ ] / w kluczach
@@ -74,19 +131,15 @@ function initFirebase() {
   if (!window.FIREBASE_CONFIGURED) {
     statusEl.textContent = "⚠️ Brak konfiguracji Firebase – zobacz config.js";
     statusEl.className = "sync-status offline";
-    // Fallback do localStorage
     try {
       const raw = localStorage.getItem("obowiazki-domowe");
       data = raw ? JSON.parse(raw) : {};
-    } catch {
-      data = {};
-    }
+    } catch { data = {}; }
     try {
       const rawH = localStorage.getItem("obowiazki-historia");
       history = rawH ? JSON.parse(rawH) : {};
-    } catch {
-      history = {};
-    }
+    } catch { history = {}; }
+    cleanupExpired();
     renderAll();
     return;
   }
@@ -95,12 +148,12 @@ function initFirebase() {
     firebase.initializeApp(firebaseConfig);
     db = firebase.database();
 
-    // Nasłuchuj zmian w czasie rzeczywistym
     db.ref("obowiazki").on("value", (snapshot) => {
       data = snapshot.val() || {};
       isOnline = true;
       statusEl.textContent = "✅ Połączono – synchronizacja działa";
       statusEl.className = "sync-status online";
+      cleanupExpired();
       renderAll();
     }, (error) => {
       console.error(error);
@@ -108,7 +161,6 @@ function initFirebase() {
       statusEl.className = "sync-status offline";
     });
 
-    // Historia wykonań (do podsumowania tygodnia)
     db.ref("historia").on("value", (snapshot) => {
       history = snapshot.val() || {};
       renderSummary();
@@ -125,14 +177,13 @@ function saveToCloud() {
   if (db && isOnline) {
     db.ref("obowiazki").set(data);
   } else {
-    // Fallback localStorage
     localStorage.setItem("obowiazki-domowe", JSON.stringify(data));
   }
 }
 
 function addHistory(key, entry) {
   const id = historyId(entry.date, key);
-  const record = { key, date: entry.date, person: entry.person, timestamp: entry.timestamp };
+  const record = { key, date: entry.date, person: entry.person, timestamp: entry.timestamp, period: entry.period };
   history[id] = record;
   if (db && isOnline) {
     db.ref("historia/" + id).set(record);
@@ -151,6 +202,22 @@ function removeHistory(key, date) {
   }
 }
 
+/** Usuwa z aktywnych zaznaczeń wpisy z poprzednich okresów */
+function cleanupExpired() {
+  let changed = false;
+  Object.keys(data).forEach(key => {
+    const section = sectionFromKey(key);
+    const entry = data[key];
+    if (!entry) return;
+    if (!isDoneInCurrentPeriod(entry, section)) {
+      // Nie usuwamy historii – tylko aktywne zaznaczenie
+      delete data[key];
+      changed = true;
+    }
+  });
+  if (changed) saveToCloud();
+}
+
 // ===== RENDEROWANIE =====
 function renderSection(sectionId) {
   const container = document.getElementById(`${sectionId}-list`);
@@ -158,7 +225,6 @@ function renderSection(sectionId) {
   container.innerHTML = "";
 
   const rooms = DUTIES[sectionId] || [];
-  const today = todayKey();
 
   rooms.forEach(roomData => {
     const roomEl = document.createElement("div");
@@ -172,21 +238,20 @@ function renderSection(sectionId) {
     roomData.tasks.forEach(taskName => {
       const key = getTaskKey(sectionId, roomData.room, taskName);
       const entry = data[key];
+      const done = isDoneInCurrentPeriod(entry, sectionId);
 
       const taskEl = document.createElement("div");
       taskEl.className = "task";
       taskEl.dataset.key = key;
 
-      const isDoneToday = entry && entry.date === today;
-
-      if (isDoneToday) {
+      if (done) {
         taskEl.classList.add("done");
         taskEl.classList.add(`done-by-${entry.person}`);
       }
 
       const checkbox = document.createElement("div");
       checkbox.className = "checkbox";
-      checkbox.innerHTML = isDoneToday ? "✓" : "";
+      checkbox.innerHTML = done ? "✓" : "";
 
       const name = document.createElement("div");
       name.className = "task-name";
@@ -194,7 +259,7 @@ function renderSection(sectionId) {
 
       const meta = document.createElement("div");
       meta.className = "task-meta";
-      if (isDoneToday) {
+      if (done) {
         meta.textContent = entry.person === "ja" ? "Ty" : "Partnerka";
       }
 
@@ -217,15 +282,19 @@ function renderAll() {
 }
 
 function toggleTask(key, sectionId) {
-  const today = todayKey();
   const entry = data[key];
+  const period = getPeriodKey(sectionId);
+  const today = todayKey();
 
-  if (entry && entry.date === today) {
+  if (isDoneInCurrentPeriod(entry, sectionId)) {
+    // Odznacz
+    if (entry && entry.date) removeHistory(key, entry.date);
     delete data[key];
-    removeHistory(key, today);
   } else {
+    // Zaznacz
     data[key] = {
       date: today,
+      period: period,
       person: currentPerson,
       timestamp: new Date().toISOString()
     };
@@ -233,8 +302,23 @@ function toggleTask(key, sectionId) {
   }
 
   saveToCloud();
-  // renderAll() zostanie wywołane automatycznie przez listener Firebase
-  // ale dla trybu offline robimy to ręcznie:
+  if (!isOnline) {
+    renderSection(sectionId);
+    renderSummary();
+  }
+}
+
+function resetSection(sectionId) {
+  if (!confirm("Na pewno wyczyścić zaznaczenia w tej sekcji?")) return;
+
+  Object.keys(data).forEach(key => {
+    if (key.startsWith(sectionId + "::") && isDoneInCurrentPeriod(data[key], sectionId)) {
+      if (data[key].date) removeHistory(key, data[key].date);
+      delete data[key];
+    }
+  });
+
+  saveToCloud();
   if (!isOnline) {
     renderSection(sectionId);
     renderSummary();
@@ -252,14 +336,13 @@ function weekDays(offset) {
   return days;
 }
 
-// Wszystkie wykonania: historia + wpisy sprzed dodania historii
 function allRecords() {
   const records = { ...history };
   Object.keys(data).forEach(key => {
     const e = data[key];
     if (!e || !e.date || !e.person) return;
     const id = historyId(e.date, key);
-    if (!records[id]) records[id] = { key, date: e.date, person: e.person, timestamp: e.timestamp };
+    if (!records[id]) records[id] = { key, date: e.date, person: e.person, timestamp: e.timestamp, period: e.period };
   });
   return Object.values(records);
 }
@@ -323,7 +406,6 @@ function renderSummary() {
 
   const dayNames = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
 
-  // Tabela: kto, co i kiedy (najnowsze na górze)
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const sorted = records
     .filter(r => r.person in totals)
@@ -387,27 +469,8 @@ function showView(viewId) {
   if (viewId === "view-podsumowanie") renderSummary();
 }
 
-function resetSection(sectionId) {
-  if (!confirm("Na pewno wyczyścić zaznaczenia w tej sekcji?")) return;
-
-  const today = todayKey();
-  Object.keys(data).forEach(key => {
-    if (key.startsWith(sectionId + "::") && data[key] && data[key].date === today) {
-      delete data[key];
-      removeHistory(key, today);
-    }
-  });
-
-  saveToCloud();
-  if (!isOnline) {
-    renderSection(sectionId);
-    renderSummary();
-  }
-}
-
 // ===== INICJALIZACJA =====
 function init() {
-  // Data
   const dateEl = document.getElementById("currentDate");
   dateEl.textContent = new Date().toLocaleDateString("pl-PL", {
     weekday: "long",
@@ -416,7 +479,6 @@ function init() {
     year: "numeric"
   });
 
-  // Zakładki
   document.querySelectorAll(".tab").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
@@ -426,7 +488,6 @@ function init() {
     });
   });
 
-  // Wybór osoby
   document.querySelectorAll(".person-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".person-btn").forEach(b => b.classList.remove("active"));
@@ -435,23 +496,19 @@ function init() {
     });
   });
 
-  // Reset
   document.querySelectorAll(".reset-btn").forEach(btn => {
     btn.addEventListener("click", () => resetSection(btn.dataset.reset));
   });
 
-  // Przełącznik Obowiązki / Podsumowanie
   document.querySelectorAll(".nav-item").forEach(btn => {
     btn.addEventListener("click", () => showView(btn.dataset.view));
   });
 
-  // Nawigacja tygodni
   document.getElementById("prevWeek").addEventListener("click", () => { weekOffset--; renderSummary(); });
   document.getElementById("nextWeek").addEventListener("click", () => {
     if (weekOffset < 0) { weekOffset++; renderSummary(); }
   });
 
-  // Start Firebase
   initFirebase();
 }
 
